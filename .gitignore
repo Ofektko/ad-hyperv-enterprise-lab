@@ -1,0 +1,12 @@
+# Runtime logs and password hand-over files
+Logs/
+*initial*.csv
+*password*.csv
+
+# Exported GPO backups may contain environment details - review before adding
+# GPO-Backups/
+
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
