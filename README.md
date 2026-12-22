@@ -16,7 +16,7 @@ including the real problems hit along the way and how they were diagnosed.
 
 ```mermaid
 flowchart TB
-    subgraph HV["Hyper-V host - internal virtual switch 10.0.0.0/24"]
+    subgraph HV["Hyper-V host - internal virtual switch 192.0.2.0/24"]
         DC["DC01 - Windows Server 2019<br/>AD DS - DNS - DHCP - File shares<br/>WDS / MDT"]
         SRV["SERVER1<br/>Member server"]
         CL["Windows 11 Enterprise<br/>Domain-joined client"]
@@ -29,6 +29,8 @@ flowchart TB
 ```
 
 All VMs are **Generation 2** (UEFI, Secure Boot).
+
+> IP addresses in this repository are placeholders from the documentation range `192.0.2.0/24` (RFC 5737), not the real lab addresses.
 
 ## Directory design
 
@@ -87,7 +89,7 @@ Separating users, admins, computers and service objects allows each GPO and dele
 - **Diagnosis:** `Get-DnsClientServerAddress` showed the client resolving through the gateway / an IPv6 DNS server, not DC01. AD relies on DNS SRV records that only DC01 serves.
 - **Fix:** set DC01 as the primary DNS server on the client adapter and removed the unmanaged IPv6 DNS precedence:
   ```powershell
-  Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses 10.0.0.28
+  Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses 192.0.2.10
   Resolve-DnsName -Type SRV _ldap._tcp.dc._msdcs.lab.local   # must return DC01
   ```
 - **Lesson:** domain members must use **only** AD DNS servers; external resolution is handled by forwarders on the DC.
@@ -102,17 +104,6 @@ Separating users, admins, computers and service objects allows each GPO and dele
 
 ### 3. PXE boot of Gen-2 VMs from WDS
 Full write-up: [docs/mdt-pxe-uefi-troubleshooting.md](docs/mdt-pxe-uefi-troubleshooting.md)
-
----
-
-## Screenshots
-
-| | |
-|---|---|
-| ![OU structure](docs/screenshots/ou-structure.png) | ![GPO result](docs/screenshots/gpresult.png) |
-| *OU hierarchy in ADUC* | *gpresult confirming the software GPO* |
-| ![Onboarding run](docs/screenshots/onboarding-run.png) | ![Veeam job](docs/screenshots/veeam-job.png) |
-| *Onboarding script output* | *Veeam backup job and restore points* |
 
 ---
 

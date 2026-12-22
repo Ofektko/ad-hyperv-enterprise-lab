@@ -15,7 +15,7 @@ The PXE root cause analysis and the verification plan are documented below.
 
 | Stage | Result | What it proves |
 |---|---|---|
-| DHCP lease + TFTP download of the boot file | Succeeded (client reached `10.0.0.28`) | DHCP and TFTP connectivity work |
+| DHCP lease + TFTP download of the boot file | Succeeded (client reached `192.0.2.10`) | DHCP and TFTP connectivity work |
 | Boot manager | `File: \Boot\BCD` - status `0xc000000f` | The boot loader ran but could not find its BCD store |
 | After changing the boot file | `A boot image was not found` | WDS answered, but had no usable boot image for this client architecture |
 
@@ -53,7 +53,7 @@ Some steps tried along the way are harmful and should not be repeated:
 
 ```powershell
 # 1. Remove hard-coded PXE options from the scope
-Remove-DhcpServerv4OptionValue -ScopeId 10.0.0.0 -OptionId 66, 67 -ErrorAction SilentlyContinue
+Remove-DhcpServerv4OptionValue -ScopeId 192.0.2.0 -OptionId 66, 67 -ErrorAction SilentlyContinue
 
 # 2. WDS: do not bind DHCP ports, advertise Option 60, answer all clients
 wdsutil /Set-Server /UseDhcpPorts:No /DhcpOption60:Yes
