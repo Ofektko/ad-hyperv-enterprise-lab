@@ -1,6 +1,6 @@
 # Case Study: PXE Boot of a Hyper-V Gen-2 (UEFI) VM from MDT/WDS
 
-**Environment:** Hyper-V, Windows Server 2022 (`DC01`: AD DS + DNS + DHCP + WDS + MDT on one server),
+**Environment:** Hyper-V, Windows Server 2019 (`DC01`: AD DS + DNS + DHCP + WDS + MDT on one server),
 Generation-2 client VM (UEFI, Secure Boot), MDT LiteTouch boot image (WinPE x64).
 
 **Goal:** Network-boot a bare Gen-2 VM into the MDT LiteTouch wizard and deploy Windows automatically.
