@@ -3,81 +3,87 @@
 **Environment:** Hyper-V, Windows Server 2019 (`DC01`: AD DS + DNS + DHCP + WDS + MDT on one server),
 Generation-2 client VM (UEFI, Secure Boot), MDT LiteTouch boot image (WinPE x64).
 
-**Goal:** Network-boot a bare Gen-2 VM into the MDT LiteTouch wizard and deploy Windows automatically.
+**Goal:** network-boot a blank Gen-2 VM into the MDT LiteTouch wizard and install Windows.
 
-**Outcome:** PXE boot reached the boot manager but did not complete. Deployment was completed by booting
-the MDT-generated `LiteTouchPE_x64.iso`, which proved the rest of the MDT pipeline worked end to end.
-The PXE root cause analysis and the verification plan are documented below.
+**Outcome:** solved. The failure was three separate faults, each hidden behind the previous one. After the fixes,
+6 of 6 measured network boots succeeded (0 of 6 before), and a new VM installed Windows 10 over PXE to the desktop
+with no manual repair.
 
 ---
 
-## 1. Symptoms observed
+## 1. What was actually broken
 
-| Stage | Result | What it proves |
+| # | Symptom | Root cause | Fix |
+|---|---|---|---|
+| 1 | No UEFI network boot | `wdsmgfw.efi` (the UEFI network boot program) was missing from `RemoteInstall\Boot\x64` | Restored it from `C:\Windows\System32\RemInst\boot\x64` |
+| 2 | `0xc0000001` on `\Tmp\x64uefi{...}.bcd` | The `bootmgfw.efi` served by WDS (build 17763) stalled and never requested its BCD | Replaced it with the newer build from the Windows ADK (28000), keeping a backup |
+| 3 | Windows was copied to disk, then the VM fell back to PXE | MDT ran `bcdboot` from ADK 26100 against a Windows 10 image (build 19041); it failed with error 193, so no boot files were written | Gave MDT the `bcdboot` version that belongs to the image |
+
+**Still unknown:** *why* the older `bootmgfw.efi` stalls in this environment. The fix rests on measurement, not on a
+confirmed explanation.
+
+## 2. How fault 2 was found
+
+WDS writes every file transfer to the `Deployment-Services-Diagnostics` event log. Comparing one successful boot with
+the failed ones showed exactly where they diverged:
+
+| Boot | `bootmgfw.efi` transfer | Next request |
 |---|---|---|
-| DHCP lease + TFTP download of the boot file | Succeeded (client reached `192.0.2.10`) | DHCP and TFTP connectivity work |
-| Boot manager | `File: \Boot\BCD` - status `0xc000000f` | The boot loader ran but could not find its BCD store |
-| After changing the boot file | `A boot image was not found` | WDS answered, but had no usable boot image for this client architecture |
+| Successful | Finished in about 0.1 s | The `.bcd` file, immediately |
+| Failed | Finished after about 2 s | None - the `.bcd` file was never requested |
 
-## 2. Why this setup is tricky
+So the BCD itself was not the problem: the client never asked for it. From there one variable was changed at a time,
+and each candidate was measured over repeated boots.
 
-When **DHCP and WDS run on the same server**, both want UDP port 67. The supported design is:
+**Tested and ruled out:** Variable Window Extension, a TFTP maximum block size of 1456, restarting and re-initializing
+WDS, a broken default-boot-image reference, a second DHCP server, and the VM's virtual CPU count.
 
-1. WDS **does not** listen on DHCP ports.
-2. The DHCP server advertises **Option 60 = `PXEClient`**, telling the client a PXE server exists on the same host.
-3. The client then talks to WDS on **UDP 4011**, and WDS hands it the correct boot file **per architecture**.
+One of these, the block size, *looked* like a fix because the next boot happened to work. The error came back after a
+reboot, which is why the final fix was accepted only after six consecutive successes.
 
-In this design **Options 66/67 are not needed**. Hard-coding them bypasses WDS's architecture detection.
+## 3. DHCP and WDS on the same server
 
-## 3. Analysis of each attempt
+Both services want UDP port 67. The supported design is:
 
-| Attempt | Result | Analysis |
-|---|---|---|
-| Option 67 = `boot\x64\bootmgfw.efi` | `0xc000000f \Boot\BCD` | `bootmgfw.efi` is the Windows Boot Manager itself. Loaded directly, it does not get the BCD path WDS normally supplies, so it looks for `\Boot\BCD` at the TFTP root - which does not exist. The UEFI network boot program for WDS is **`boot\x64\wdsmgfw.efi`**. |
-| Option 67 = `boot\x64\wdsmgmt.efi` | Same/other errors | Typo in the suggested file name: the correct file is `wdsmgfw.efi` (**f**w = firmware), not `wdsmgmt`. |
-| DHCP policy by vendor class | Command failed | `Add-DhcpServerv4Policy` has no `-Operator` parameter; the operator is part of the condition value (e.g. `-VendorClass EQ,"<class>*"`), and the vendor class must exist first. The policy was never created. |
-| Option 60 + `wdsutil /Set-Server /UseDhcpPorts:No /DhcpOption60:Yes` | `A boot image was not found` | This is the correct design. Reaching this message means the PXE chain itself was working - the remaining gap was on the **boot image** side. |
-
-### Most likely remaining root cause (to verify)
-`A boot image was not found` from WDS usually means **no x64 boot image is registered in WDS**.
-MDT generates `LiteTouchPE_x64.wim` in `DeploymentShare\Boot`, but it is **not** imported into WDS
-automatically - it must be added under *WDS -> Boot Images*.
-
-### Changes that should be reverted
-Some steps tried along the way are harmful and should not be repeated:
-
-- Copying `default.bcd` over `boot.sdi` - `boot.sdi` is the RAM-disk image; overwriting it breaks WinPE boot.
-- `icacls C:\RemoteInstall /grant Everyone:(OI)(CI)(RX)` - unnecessary; WDS reads `RemoteInstall` as SYSTEM. Revert to default permissions.
-
-## 4. Correct configuration (reference)
+1. WDS **does not** listen on the DHCP port.
+2. DHCP advertises **Option 60 = `PXEClient`**, telling the client that a PXE server exists on the same host.
+3. The client contacts WDS on **UDP 4011**, and WDS returns the right boot file **per architecture**.
 
 ```powershell
-# 1. Remove hard-coded PXE options from the scope
+# Remove hard-coded PXE options from the scope
 Remove-DhcpServerv4OptionValue -ScopeId 192.0.2.0 -OptionId 66, 67 -ErrorAction SilentlyContinue
 
-# 2. WDS: do not bind DHCP ports, advertise Option 60, answer all clients
+# WDS: release the DHCP port, advertise Option 60
 wdsutil /Set-Server /UseDhcpPorts:No /DhcpOption60:Yes
-wdsutil /Set-Server /AnswerClients:All
 
-# 3. Register the MDT boot image with WDS
-Import-WdsBootImage -Path "C:\DeploymentShare\Boot\LiteTouchPE_x64.wim" `
-                    -NewImageName "MDT LiteTouch x64"
-
+# Register the MDT boot image (MDT does not import it into WDS automatically)
+Import-WdsBootImage -Path "C:\DeploymentShare\Boot\LiteTouchPE_x64.wim" -NewImageName "MDT LiteTouch x64"
 Restart-Service WDSServer
 ```
 
-Client side (Hyper-V Gen-2): network adapter first in the firmware boot order, Secure Boot template
-**Microsoft Windows**.
+Options 66/67 are not needed. Hard-coding them gives every client the same file and bypasses WDS's architecture detection.
 
-## 5. Workaround used
+## 4. Earlier attempts that did not work
 
-Mounted `C:\DeploymentShare\Boot\LiteTouchPE_x64.iso` as a virtual DVD on the Gen-2 VM and booted from it.
-WinPE connected to the deployment share over the network and completed the task sequence
-(`Bootstrap.ini`, `CustomSettings.ini`, partitioning, OS install) without PXE.
+| Attempt | Result | Why |
+|---|---|---|
+| Option 67 = `boot\x64\bootmgfw.efi` | `0xc000000f \Boot\BCD` | This is the Windows Boot Manager. Loaded directly, it does not receive the BCD path from WDS and looks for `\Boot\BCD` at the TFTP root. |
+| Option 67 = `boot\x64\wdsmgmt.efi` | Same or other errors | Wrong file name: the real file is `wdsmgfw.efi`. |
+| Copying `default.bcd` over `boot.sdi` | Harmful, reverted | `boot.sdi` is the RAM-disk image; overwriting it breaks WinPE. |
+| `icacls C:\RemoteInstall /grant Everyone:...` | Unnecessary | WDS already has access to its own folder. |
+
+Until PXE worked, deployments ran by booting the MDT-generated `LiteTouchPE_x64.iso` as a virtual DVD.
+
+## 5. Maintenance notes
+
+- **Updating the MDT deployment share** can bring back the newer `bcdboot` (fault 3).
+- **Updating or re-initializing WDS** can bring back the old `bootmgfw.efi` (fault 2). Compare the file version afterwards.
+- MDT was [retired by Microsoft](https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/mdt/mdt-retirement) in
+  January 2026. It still works in this lab, but a new production design should use a supported deployment tool.
 
 ## 6. Lessons learned
 
-- **Isolate layers.** DHCP lease -> TFTP -> NBP -> BCD -> boot image. Each error message points to exactly one layer.
-- **Prefer the vendor's supported design** (Option 60 with WDS) over hand-crafted DHCP options.
-- **Revert failed experiments** instead of stacking changes on top of each other.
-- **A workaround is a valid result** when it unblocks delivery - as long as the open issue is documented.
+- **Isolate layers.** DHCP lease -> TFTP -> boot program -> BCD -> boot image -> installed disk. Each error points to one layer.
+- **Compare a good run with a bad run.** The log difference gave the answer that the on-screen error did not.
+- **One success is not a fix.** Change one thing, repeat the test, and undo what did not help.
+- **Say what is still unknown.** A measured fix is valid without a full explanation, as long as that is stated.

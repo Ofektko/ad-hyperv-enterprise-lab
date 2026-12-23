@@ -1,7 +1,7 @@
 # Enterprise On-Premises Lab: Active Directory on Hyper-V
 
 ![Windows Server](https://img.shields.io/badge/Windows_Server-2019-0078D6?logo=windows&logoColor=white)
-![Hyper-V](https://img.shields.io/badge/Hyper--V-Gen--2-0078D6?logo=windows&logoColor=white)
+![Hyper-V](https://img.shields.io/badge/Hyper--V-0078D6?logo=windows&logoColor=white)
 ![Active Directory](https://img.shields.io/badge/Active_Directory-0078D4?logo=microsoft&logoColor=white)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?logo=powershell&logoColor=white)
 ![Veeam](https://img.shields.io/badge/Veeam_B%26R-00B336?logo=veeam&logoColor=white)
@@ -9,6 +9,13 @@
 A virtualized enterprise environment built from scratch on Hyper-V: domain services, core network services,
 Group Policy software distribution, PowerShell user-lifecycle automation, backup and OS deployment -
 including the real problems hit along the way and how they were diagnosed.
+
+**Highlights**
+- **User lifecycle as code** - onboarding and offboarding scripts that support `-WhatIf` and leave an audit trail.
+- **Network OS deployment** - a blank UEFI VM boots from the network and installs Windows through MDT/WDS.
+- **Root-cause troubleshooting** - a PXE failure traced through three separate faults, [measured before and after the fix](docs/mdt-pxe-uefi-troubleshooting.md).
+
+**Contents:** [Architecture](#architecture) | [Directory design](#directory-design) | [What was built](#what-was-built) | [Scripts](#scripts) | [Troubleshooting log](#troubleshooting-log)
 
 ---
 
@@ -28,7 +35,7 @@ flowchart TB
     VB -- "VM-level backups via Hyper-V" --> DC
 ```
 
-All VMs are **Generation 2** (UEFI, Secure Boot).
+The servers are **Generation 2** (UEFI) VMs.
 
 > IP addresses in this repository are placeholders from the documentation range `192.0.2.0/24` (RFC 5737), not the real lab addresses.
 
@@ -60,7 +67,7 @@ Separating users, admins, computers and service objects allows each GPO and dele
 | **Software distribution** | Computer-configuration GPO that installs MSI packages silently at startup |
 | **File services** | Home folders with least-privilege NTFS permissions, SMB shares |
 | **Backup & DR** | Veeam Backup & Replication installed on the physical Hyper-V host, backing up the lab VMs at hypervisor level (no agent inside the guests); retention points and restore verification |
-| **OS deployment** | MDT deployment share with LiteTouch boot media - see [case study](docs/mdt-pxe-uefi-troubleshooting.md) |
+| **OS deployment** | MDT deployment share; Generation 2 VMs PXE-boot from WDS into the LiteTouch wizard and install Windows - see [case study](docs/mdt-pxe-uefi-troubleshooting.md) |
 
 ---
 
@@ -69,7 +76,7 @@ Separating users, admins, computers and service objects allows each GPO and dele
 | Script | Purpose |
 |---|---|
 | [`New-LabOUStructure.ps1`](scripts/New-LabOUStructure.ps1) | Builds the OU hierarchy idempotently (protected from accidental deletion). |
-| [`Invoke-UserOnboarding.ps1`](scripts/Invoke-UserOnboarding.ps1) | Reads [`data/NewUsers.csv`](data/NewUsers.csv); creates accounts with a standard naming convention (collision-safe), a **unique random initial password**, forced change at first logon, department group membership and a home folder with locked-down NTFS ACLs. Idempotent and supports `-WhatIf`. |
+| [`Invoke-UserOnboarding.ps1`](scripts/Invoke-UserOnboarding.ps1) | Reads [`data/NewUsers.csv`](data/NewUsers.csv); creates accounts with a standard naming convention (collision-safe), a **unique random initial password**, forced change at first logon, department group membership and a home folder with locked-down NTFS ACLs. Safe to re-run (existing users are matched by display name) and supports `-WhatIf`. |
 | [`Invoke-UserOffboarding.ps1`](scripts/Invoke-UserOffboarding.ps1) | Disables the account, scrambles the password, records and removes all group memberships, stamps date / operator / ticket, moves it to `Disabled-Users` and appends to a CSV audit log. Supports `-WhatIf`. |
 
 ```powershell
@@ -103,6 +110,10 @@ Separating users, admins, computers and service objects allows each GPO and dele
 - **Verification:** `gpupdate /force` + reboot, `gpresult /r /scope computer`, and MsiInstaller success events (ID 11707) in the Application log.
 
 ### 3. PXE boot of Gen-2 VMs from WDS
+- **Symptom:** a blank UEFI VM got an IP address but never reached the MDT wizard.
+- **Diagnosis:** three independent faults - a missing `wdsmgfw.efi`, a boot manager that stalled before requesting its BCD, and a `bcdboot` version mismatch that left the installed disk unbootable.
+- **Result:** 6 of 6 measured network boots succeeded (0 of 6 before), followed by a complete Windows 10 installation over PXE.
+
 Full write-up: [docs/mdt-pxe-uefi-troubleshooting.md](docs/mdt-pxe-uefi-troubleshooting.md)
 
 ---
