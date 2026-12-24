@@ -13,6 +13,7 @@ including the real problems hit along the way and how they were diagnosed.
 **Highlights**
 - **User lifecycle as code** - onboarding and offboarding scripts that support `-WhatIf` and leave an audit trail.
 - **Network OS deployment** - a blank UEFI VM boots from the network and installs Windows through MDT/WDS.
+- **Hands-free domain join** - the installed computer lands in the right OU with a LAPS-managed local admin password, after [fixing a conflict between MDT and LAPS](docs/automated-deployment.md).
 - **Root-cause troubleshooting** - a PXE failure traced through three separate faults, [measured before and after the fix](docs/mdt-pxe-uefi-troubleshooting.md).
 
 **Contents:** [Architecture](#architecture) | [Directory design](#directory-design) | [What was built](#what-was-built) | [Scripts](#scripts) | [Troubleshooting log](#troubleshooting-log)
@@ -67,7 +68,7 @@ Separating users, admins, computers and service objects allows each GPO and dele
 | **Software distribution** | Computer-configuration GPO that installs MSI packages silently at startup |
 | **File services** | Home folders with least-privilege NTFS permissions, SMB shares |
 | **Backup & DR** | Veeam Backup & Replication installed on the physical Hyper-V host, backing up the lab VMs at hypervisor level (no agent inside the guests); retention points and restore verification |
-| **OS deployment** | MDT deployment share; Generation 2 VMs PXE-boot from WDS into the LiteTouch wizard and install Windows - see [case study](docs/mdt-pxe-uefi-troubleshooting.md) |
+| **OS deployment** | MDT deployment share; Generation 2 VMs PXE-boot from WDS into the LiteTouch wizard and install Windows - see [case study](docs/mdt-pxe-uefi-troubleshooting.md). Windows 10 and 11 install hands-free after the wizard, join the domain and get a LAPS-managed local admin password - see [automated deployment](docs/automated-deployment.md) |
 
 ---
 
