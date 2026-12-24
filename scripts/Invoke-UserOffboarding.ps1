@@ -66,9 +66,14 @@ begin {
 
 process {
     foreach ($Sam in $SamAccountName) {
-        $User = Get-ADUser -Identity $Sam -Properties MemberOf, Description, Enabled -ErrorAction SilentlyContinue
-        if (-not $User) {
-            Write-Warning "User '$Sam' not found - skipped."
+        # Get-ADUser -Identity throws a terminating error that -ErrorAction does not suppress.
+        # Without this catch, $User would keep the previous user and a mistyped name would be
+        # logged as offboarded while the real account stays active.
+        try {
+            $User = Get-ADUser -Identity $Sam -Properties MemberOf, Description, Enabled -ErrorAction Stop
+        }
+        catch {
+            Write-Warning "$Sam - lookup failed, skipped: $($_.Exception.Message)"
             continue
         }
 
