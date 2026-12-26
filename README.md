@@ -1,5 +1,9 @@
 # Enterprise On-Premises Lab: Active Directory on Hyper-V
 
+**Blank UEFI computers would not install Windows from the network. I found three separate faults and fixed them:
+0 of 6 network boots worked before, 6 of 6 after.** [Read the case study](docs/mdt-pxe-uefi-troubleshooting.md)
+
+[![PSScriptAnalyzer](https://github.com/Ofektko/ad-hyperv-enterprise-lab/actions/workflows/lint.yml/badge.svg)](https://github.com/Ofektko/ad-hyperv-enterprise-lab/actions/workflows/lint.yml)
 ![Windows Server](https://img.shields.io/badge/Windows_Server-2019-0078D6?logo=windows&logoColor=white)
 ![Hyper-V](https://img.shields.io/badge/Hyper--V-0078D6?logo=windows&logoColor=white)
 ![Active Directory](https://img.shields.io/badge/Active_Directory-0078D4?logo=microsoft&logoColor=white)
@@ -12,11 +16,10 @@ including the real problems hit along the way and how they were diagnosed.
 
 **Highlights**
 - **User lifecycle as code** - onboarding and offboarding scripts that support `-WhatIf` and leave an audit trail.
-- **Network OS deployment** - a blank UEFI VM boots from the network and installs Windows through MDT/WDS.
+- **Network OS deployment** - a blank UEFI VM boots from the network and installs Windows 10 or 11 through MDT/WDS.
 - **Hands-free domain join** - the installed computer lands in the right OU with a LAPS-managed local admin password, after [fixing a conflict between MDT and LAPS](docs/automated-deployment.md).
-- **Root-cause troubleshooting** - a PXE failure traced through three separate faults, [measured before and after the fix](docs/mdt-pxe-uefi-troubleshooting.md).
 
-**Contents:** [Architecture](#architecture) | [Directory design](#directory-design) | [What was built](#what-was-built) | [Scripts](#scripts) | [Troubleshooting log](#troubleshooting-log)
+**Contents:** [Architecture](#architecture) | [Directory design](#directory-design) | [What was built](#what-was-built) | [Scripts](#scripts) | [Troubleshooting log](#troubleshooting-log) | [What I would use today](#what-i-would-use-today)
 
 ---
 
@@ -119,6 +122,26 @@ Full write-up: [docs/mdt-pxe-uefi-troubleshooting.md](docs/mdt-pxe-uefi-troubles
 
 ---
 
+## What I would use today
+
+Microsoft [retired MDT](https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/mdt/mdt-retirement) in January 2026.
+It still works in this lab, but I would not start a new production design on it.
+
+| In this lab | In a new design | What changes |
+|---|---|---|
+| MDT and WDS install an image over the network | [Windows Autopilot](https://learn.microsoft.com/en-us/autopilot/overview) with Intune | The computer keeps the Windows it came with. There is no image to maintain and no PXE to repair |
+| The last MDT step joins the domain | Microsoft Entra join during the first sign-in | No join account, so no password in `CustomSettings.ini` |
+| LAPS stores the local admin password in Active Directory | Windows LAPS, with the password stored in Entra ID | The same protection, managed by an Intune policy |
+| A GPO installs MSI packages at startup | Apps assigned in Intune | Works for computers that are not on the office network |
+
+**When I would still install over the network:** isolated sites with no internet access, or computers that arrive without
+Windows. There I would use Configuration Manager, which Microsoft still supports for this.
+
+This table is a design comparison. Autopilot and Intune were not built in this lab. The cloud identity side is in
+[entra-id-governance-lab](https://github.com/Ofektko/entra-id-governance-lab).
+
+---
+
 Related: [powershell-fleet-automation](https://github.com/ofektko/powershell-fleet-automation) - fleet health auditing built on this lab.
 
-**Author:** Ofek Cohen - System Administrator | Windows Infrastructure & Endpoint Management
+**Author:** [Ofek Cohen](https://github.com/Ofektko) - IT Team Lead | Windows infrastructure, identity and endpoint management

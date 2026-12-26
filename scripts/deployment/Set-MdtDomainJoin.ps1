@@ -14,6 +14,8 @@
     C:\Pxe\Set-MdtDomainJoin.ps1
 #>
 [CmdletBinding()]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'The password is random and is generated on the server. MDT needs it as plain text.')]
 param(
     [string]$VMName = 'DC01.lab.local',
     [ValidatePattern('^[A-Za-z0-9 _-]+$')][string]$OUName = 'Workstations',

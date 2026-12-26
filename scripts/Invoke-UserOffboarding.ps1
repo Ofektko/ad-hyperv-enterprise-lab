@@ -34,6 +34,8 @@
         .\Invoke-UserOffboarding.ps1 -Ticket CHG-2001
 #>
 [CmdletBinding(SupportsShouldProcess)]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'The password is random, is generated in memory and is never stored or shown.')]
 param (
     [Parameter(Mandatory, ValueFromPipeline)]
     [string[]]$SamAccountName,

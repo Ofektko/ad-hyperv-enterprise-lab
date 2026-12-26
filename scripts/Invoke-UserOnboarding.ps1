@@ -38,6 +38,8 @@
     .\Invoke-UserOnboarding.ps1 -CsvPath ..\data\NewUsers.csv -PasswordReportPath C:\Secure\initial-passwords.csv
 #>
 [CmdletBinding(SupportsShouldProcess)]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '',
+    Justification = 'The password is random, is generated in memory and must be changed at first logon.')]
 param (
     [Parameter(Mandatory)]
     [ValidateScript({ Test-Path $_ -PathType Leaf })]
