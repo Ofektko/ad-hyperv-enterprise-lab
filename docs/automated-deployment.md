@@ -109,7 +109,25 @@ its password. It reads only the LAPS expiration time, never the password.
   works like Remote Desktop: it asks for a password and locks the VM's own screen, where MDT is working. The test script now
   turns it off while it runs and restores it at the end. This was confirmed by one run, not isolated as a single change.
 
-## 6. Scripts
+## 6. Four faults after a network move
+
+On 2 January 2027 a new computer was installed after the lab had moved to another address range. The network boot and the domain
+join were tested again, and four things needed a fix:
+
+| Symptom | Evidence | Root cause | Fix |
+|---|---|---|---|
+| The boot image was prepared for the old server address | `DeployRoot` in `Bootstrap.ini` is built **into** the image | Changing the address on the server does not change an existing image | Update the deployment share, replace the image in WDS, run `Repair-MdtBcdBoot.ps1` again |
+| LAPS did not manage the new computer | `AdmPwd.dll` was missing, and Group Policy reported a pending software installation | The LAPS package had a **local source path** (`E:\...`) that only the server could open | Package added again from a network path (`\\DC01\Software\...`) |
+| LAPS would have failed later | LAPS was set to 10 characters, the domain now required 14 | The domain password policy had been raised without checking LAPS. Found before it caused a failure | LAPS length raised to 16 |
+| The clock was on US Pacific time | `BDD.log`: the rule `Israel Standard Time` was read correctly, then the wizard changed it to `Jerusalem Standard Time` | The wizard page saves a name that Windows does not recognise | `SkipTimeZone=YES`, so the page cannot overwrite the rule |
+
+The wizard no longer asks for an administrator password either. New computers get a temporary one from `CustomSettings.ini`, and
+LAPS replaces it after the domain join. A computer that fails to join keeps the temporary password and must be checked by hand.
+
+**Result:** the next computer was installed with only two decisions left for the technician, the Windows version and the computer
+name, and it came up in the domain with the right time zone.
+
+## 7. Scripts
 
 | Script | Runs on | Purpose |
 |---|---|---|
@@ -124,11 +142,12 @@ its password. It reads only the LAPS expiration time, never the password.
 
 The host scripts use PowerShell Direct, so they need no network path or open firewall port to the server.
 
-## 7. Limits
+## 8. Limits
 
 - MDT was [retired by Microsoft](https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/mdt/mdt-retirement) in
   January 2026. For a new production design, consider Windows Autopilot with Intune, or Configuration Manager.
 - The join password is still readable by anyone with access to the deployment share. The account's narrow rights limit the
   damage; they do not remove the exposure.
-- The clocks in the screenshots are not in local time: the MDT time zone rule used a name that Windows does not recognise.
+- The clocks in the screenshots are not in local time. They were taken before the time zone fix in section 6.
+- The temporary local administrator password is in the same readable file, so it must not be used anywhere else.
 - `Set-MdtDomainJoin.ps1` can be run again to replace the password.
