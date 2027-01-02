@@ -29,7 +29,7 @@ including the real problems hit along the way and how they were diagnosed.
 flowchart TB
     subgraph HV["Hyper-V host - internal virtual switch 192.0.2.0/24"]
         DC["DC01 - Windows Server 2019<br/>AD DS - DNS - DHCP - File shares<br/>WDS / MDT"]
-        SRV["SERVER1<br/>Member server"]
+        SRV["SERVER1<br/>Windows 10 client"]
         CL["Windows 11 Enterprise<br/>Domain-joined client"]
     end
     VB["Veeam Backup & Replication<br/>on the physical Hyper-V host"]
